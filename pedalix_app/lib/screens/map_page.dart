@@ -7,6 +7,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:location/location.dart';
 import 'package:pedalix_app/components/network_utility.dart';
 import 'package:pedalix_app/constants.dart';
+import 'package:pedalix_app/screens/qr_scan.dart';
 import 'package:pedalix_app/utils/map_style.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:geolocator/geolocator.dart';
@@ -29,10 +30,11 @@ class _MapPageState extends State<MapPage> {
 
   static const LatLng Pitipana = LatLng(6.821559595815525, 80.0415551335397);
   LatLng? _currentP = null;
-  bool _isLockedToCurrentPosition = true;
+  bool _isLockedToCurrentPosition = false;
   Set<Marker> _markers = {};
   double _distance = 0.0;
   late DatabaseReference _userLocationsRef;
+  bool _showScanButton = false;
 
   Map<PolylineId, Polyline> polylines = {};
 
@@ -77,17 +79,19 @@ class _MapPageState extends State<MapPage> {
           await FirebaseFirestore.instance.collection('stations').get();
 
       snapshot.docs.forEach((doc) {
-        final double lat = double.parse(doc['lat'] as String);
-        final double lng = double.parse(doc['lng'] as String);
+        final double s_lat = double.parse(doc['lat'] as String);
+        final double s_lng = double.parse(doc['lng'] as String);
         final String name = doc['name'] as String;
+
+        LatLng _stationLocation = LatLng(s_lat, s_lng);
 
         final marker = Marker(
           markerId: MarkerId(name),
-          position: LatLng(lat, lng),
+          position: LatLng(s_lat, s_lng),
           onTap: () async {
             // Generate polyline when marker is tapped
             List<LatLng> polylineCoordinates =
-                await getPolylinePoints(LatLng(lat, lng));
+                await getPolylinePoints(LatLng(s_lat, s_lng));
             generatePolyLineFromPoints(polylineCoordinates);
 
             // Calculate the distance between current position and station
@@ -95,15 +99,48 @@ class _MapPageState extends State<MapPage> {
               double distanceInMeters = Geolocator.distanceBetween(
                 _currentP!.latitude,
                 _currentP!.longitude,
-                lat,
-                lng,
+                s_lat,
+                s_lng,
               );
               _distance = distanceInMeters / 1000; // convert to kilometers
               print('Distance to station: $_distance km');
+
+              // If the distance is less than or equal to 2 meters, show the QR button
+              if (_distance <= 1) {
+                // 0.002 km is equal to 2 meters
+                setState(() {
+                  _showScanButton = true;
+                });
+              } else {
+                setState(() {
+                  _showScanButton = false;
+                });
+              }
             }
           },
-
-          // infoWindow: InfoWindow(title: name),
+          infoWindow: InfoWindow(
+            title: name,
+            onTap: () {
+              showDialog(
+                context: context,
+                builder: (BuildContext context) {
+                  return AlertDialog(
+                    title: Text(name),
+                    content: Text(
+                        'Distance to location: ${_distance.toStringAsFixed(2)} km'),
+                    actions: <Widget>[
+                      TextButton(
+                        child: Text('OK'),
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                        },
+                      ),
+                    ],
+                  );
+                },
+              );
+            },
+          ),
           icon: destinationIcon,
         );
 
@@ -231,7 +268,9 @@ class _MapPageState extends State<MapPage> {
                       markerId: MarkerId('selectedLocation'),
                       position: location,
                       icon: selectedPositionIcon,
-                      infoWindow: InfoWindow(title: 'Selected Location'),
+                      infoWindow: InfoWindow(
+                          title:
+                              'Distance to location: ${_distance.toStringAsFixed(2)} km'),
                     );
 
                     _markers.add(selectedLocationMarker);
@@ -246,7 +285,9 @@ class _MapPageState extends State<MapPage> {
                     _distance = _distance / 1000;
 
                     // Update the UI
-                    setState(() {});
+                    setState(() {
+                      _showScanButton = false;
+                    });
 
                     List<LatLng> polylineCoordinates =
                         await getPolylinePoints(location);
@@ -356,9 +397,25 @@ class _MapPageState extends State<MapPage> {
                     ),
                   ),
                 ),
+                if (_showScanButton)
+                  Positioned(
+                    top: 130,
+                    right: 20,
+                    child: FloatingActionButton(
+                      onPressed: () {
+                        // Navigate to the QR page
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (context) => QrScannerScreen()),
+                        );
+                      },
+                      child: Icon(Icons.qr_code),
+                    ),
+                  ),
                 Positioned(
-                  top: 250,
-                  right: 10,
+                  top: 50,
+                  right: 20,
                   child: FloatingActionButton(
                     onPressed: () {
                       setState(() {
@@ -530,7 +587,9 @@ class _MapPageState extends State<MapPage> {
             markerId: MarkerId('selectedLocation'),
             position: selectedPlaceLocation,
             icon: selectedPositionIcon,
-            infoWindow: InfoWindow(title: 'Selected Location'),
+            infoWindow: InfoWindow(
+                title:
+                    'Distance to location: ${_distance.toStringAsFixed(2)} km'),
           );
 
           _markers.add(selectedLocationMarker);
