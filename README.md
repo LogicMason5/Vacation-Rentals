@@ -1,5 +1,3 @@
-Got it—let’s elevate this into a proper **portfolio-grade GitHub README** that actually sells your engineering capability and product thinking.
-
 ---
 
 # Smart Vacation Rental Booking App
